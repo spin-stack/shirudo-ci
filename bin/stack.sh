@@ -99,7 +99,7 @@ stack() {
 			echo "stack: patch/$p merged with spinbox's resolution" >&2
 			continue
 		fi
-		echo "patch/$p:" $unresolved
+		echo "patch/$p: $(echo "$unresolved" | xargs)"
 		git merge --abort 2>/dev/null || git reset -q --hard
 		return 1
 	done

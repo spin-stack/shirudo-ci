@@ -11,15 +11,17 @@
 #   fuzz            every fuzz target under libFuzzer on its corpus, and
 #                   the targets the pull request reaches fuzzed
 #   gcc | clang     the release build, its helpers and the unit tests
-#   lint            SPDX, unused functions, ShellCheck, Coccinelle, sparse,
-#                   and checkpatch over the pull request's commits
+#   spdx | unused | shellcheck | coccinelle | sparse
+#                   the lint checks of upstream's lint.yml
+#   checkpatch      checkpatch over the pull request's commits
+#   btf             the image's kernel BTF has what the BPF programs need
 #   scan-build      clang's static analyzer over the build
 #   commits         build each of the pull request's commits on its own
 #
 # With SEED=1 a job builds and stops, to fill the compiler cache.
 # FUZZ_SECONDS (60) is how long the changed targets fuzz; the pull
-# request's changed files are in /host/.git/ci-changed. The commits job
-# takes BASE_SHA and HEAD_SHA.
+# request's changed files are in /host/.git/ci-changed. The checkpatch
+# and commits jobs take PR_BASE and PR_HEAD.
 #
 #   bin/job.sh <job>
 
@@ -67,6 +69,8 @@ asan)
 	make -j"$jobs" -C testing SANITIZE=address,undefined build-unit
 	make -j"$jobs" -C testing SANITIZE=address,undefined build-operator
 	seed_done
+	# t0003 checks the tree with checkpatch.pl, which this fetches.
+	sh .github/scripts/check-style.sh --types >/dev/null
 	make tests VM=0 BACKEND=0 SANITIZE=address,undefined
 	;;
 msan)
@@ -110,30 +114,41 @@ gcc | clang)
 	sh .github/scripts/check-static-target.sh \
 		tools/quote-check/shirudo-quote-check
 	;;
-lint)
+spdx)
+	sh .github/scripts/check-spdx.sh
+	;;
+unused)
+	sh .github/scripts/check-unused.sh
+	;;
+shellcheck)
+	# The scripts ludeeus/action-shellcheck finds: by extension or by a
+	# shell's #! line, outside vendor/.
+	git ls-files -- ':!:vendor/*' | while read -r f; do
+		case $f in
+		*.sh | *.bash) echo "$f" ;;
+		*) [ -f "$f" ] && head -n1 "$f" |
+			grep -qE '^#! */(usr/)?bin/(env +)?(ba|da|k)?sh( |$)' &&
+			echo "$f" || : ;;
+		esac
+	done | xargs shellcheck --severity=error
+	;;
+coccinelle)
+	sh .github/scripts/check-coccinelle.sh
+	;;
+sparse)
 	use_openssl
-	rc=0
-	# check <name> <command>...: run every check, fail if any did.
-	check() {
-		name=$1
-		shift
-		printf '::group::%s\n' "$name"
-		if "$@"; then
-			printf '::endgroup::\n'
-		else
-			printf '::endgroup::\n::error::%s failed\n' "$name"
-			rc=1
-		fi
+	sh .github/scripts/check-sparse.sh
+	;;
+checkpatch)
+	sh .github/scripts/check-style.sh "${PR_BASE:?}..${PR_HEAD:?}"
+	;;
+btf)
+	# What upstream's bpf-next BTF job asserts of the kernel the BPF
+	# programs build against, here the one the image holds.
+	grep -aq signature_size "$opt/vmlinux.btf" || {
+		echo "$opt/vmlinux.btf lacks bpf_attr.signature_size" >&2
+		exit 1
 	}
-	check SPDX sh .github/scripts/check-spdx.sh
-	check 'Unused functions' sh .github/scripts/check-unused.sh
-	check ShellCheck sh -c "git ls-files -z -- '*.sh' ':!:vendor/*' |
-		xargs -0 shellcheck --severity=error"
-	check Coccinelle sh .github/scripts/check-coccinelle.sh
-	check Sparse sh .github/scripts/check-sparse.sh
-	check Checkpatch sh .github/scripts/check-style.sh \
-		"${BASE_SHA:?}..${HEAD_SHA:?}"
-	exit "$rc"
 	;;
 scan-build)
 	use_openssl
@@ -146,7 +161,7 @@ scan-build)
 commits)
 	use_openssl
 	export GITHUB_ACTIONS=true
-	sh .github/scripts/build-commits.sh "${BASE_SHA:?}..${HEAD_SHA:?}"
+	sh .github/scripts/build-commits.sh "${PR_BASE:?}..${PR_HEAD:?}"
 	ccache -s
 	;;
 *)

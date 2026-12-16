@@ -11,5 +11,5 @@
 FROM mirror.gcr.io/library/debian:sid-20261104@sha256:e276677157e13bc51ea5b8651f54ad28883f503cc37b3e3af2c4b6cc2f4efe7b
 LABEL org.opencontainers.image.source=https://github.com/spin-stack/shirudo-ci
 LABEL org.opencontainers.image.description="shirudo-ci: the toolchain the required checks of spin-stack/shirudo run in"
-COPY build.sh msan-deps.sh /opt/shirudo-ci/src/
+COPY build.sh msan-deps.sh pins.sh /opt/shirudo-ci/src/
 RUN sh /opt/shirudo-ci/src/build.sh

@@ -18,10 +18,12 @@ ci=$(cd "$(dirname "$0")/.." && pwd)
 image=${SHIRUDO_CI_IMAGE:-ghcr.io/spin-stack/shirudo-ci/image@$(cat "$ci/image.digest")}
 seeds=https://github.com/spin-stack/shirudo-ci/releases/download/ccache
 
-# The jobs that share a compiler cache: commits builds as gcc does.
+# The compiler cache seed a job starts from: commits builds as gcc does,
+# and the lint jobs compile nothing worth one.
 case $job in
+asan | msan | fuzz | gcc | clang) seed=$job ;;
 commits) seed=gcc ;;
-*) seed=$job ;;
+*) seed= ;;
 esac
 
 # MemorySanitizer's runtime refuses the 32 bits of mmap randomness of
@@ -33,7 +35,7 @@ mkdir -p "$ccache"
 { docker image inspect "$image" >/dev/null 2>&1 ||
 	docker pull -q "$image" >/dev/null; } &
 pull=$!
-if [ "${SEED:-0}" != 1 ] && [ -z "$(ls -A "$ccache")" ]; then
+if [ -n "$seed" ] && [ "${SEED:-0}" != 1 ] && [ -z "$(ls -A "$ccache")" ]; then
 	curl -fsSL --retry 3 "$seeds/$seed.tar.zst" |
 		zstd -dcq | tar -C "$ccache" -x ||
 		echo "run.sh: no compiler cache seed for $seed; building cold" >&2
@@ -42,5 +44,5 @@ wait "$pull"
 
 docker run --rm --privileged \
 	-v "$src:/host" -v "$ci:/ci:ro" -v "$(realpath "$ccache"):/ccache" \
-	-e FUZZ_SECONDS -e SEED -e BASE_SHA -e HEAD_SHA \
+	-e FUZZ_SECONDS -e SEED -e PR_BASE -e PR_HEAD \
 	"$image" sh /ci/bin/job.sh "$job"
