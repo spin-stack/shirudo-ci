@@ -8,13 +8,19 @@ The pull request as spinbox ships it. `bin/stack.sh` rebuilds spinbox the way th
 
 | Check | What it runs |
 |---|---|
-| ASan+UBSan | gcc build under ASan and UBSan, then the host suite one script per CPU |
+| ASan+UBSan (gcc) | gcc build under ASan and UBSan, then the host suite one script per CPU |
 | MSan | unit tests under MSan, every fuzz target on its corpus, the targets the pull request reaches fuzzed |
 | libFuzzer | every fuzz target on its corpus, the targets the pull request reaches fuzzed for 60 s |
 | gcc, clang | release build, helpers, unit tests, operator linkage, static target |
-| Lint | SPDX, unused functions, ShellCheck, Coccinelle, sparse, checkpatch over the pull request's commits |
+| arm64 | the same on an arm64 runner, in upstream's Debian testing container |
 | scan-build | clang's static analyzer over the build |
-| Build each commit | each commit of the pull request built on its own |
+| Build each commit on its own | each commit of the pull request built on its own |
+| Checkpatch | checkpatch over the pull request's commits |
+| ShellCheck, SPDX, Unused functions, Sparse | upstream's lint checks of the same names |
+| Coccinelle | every rule, in three shards that run at once |
+| bpf-next BTF | the image's kernel BTF has what the BPF programs need |
+
+The checks keep the names of the upstream jobs they replace, which the fork's repository ruleset requires by name.
 
 A target is reached when the pull request changes a file its `fuzz-<t>.d` lists or its seed corpus, and every target is reached by a change to what all of them build with (`bin/fuzz-changed.sh`).
 
