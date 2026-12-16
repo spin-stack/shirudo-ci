@@ -44,5 +44,5 @@ wait "$pull"
 
 docker run --rm --privileged \
 	-v "$src:/host" -v "$ci:/ci:ro" -v "$(realpath "$ccache"):/ccache" \
-	-e FUZZ_SECONDS -e SEED -e PR_BASE -e PR_HEAD \
+	-e FUZZ_SECONDS -e SEED -e PR_BASE -e PR_HEAD -e COCCI_SHARD \
 	"$image" sh /ci/bin/job.sh "$job"

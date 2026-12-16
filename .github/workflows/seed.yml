@@ -1,0 +1,82 @@
+name: seed
+
+# Fills a compiler cache for each check by building spinbox, and
+# publishes each as an asset of the ccache release, which a check
+# starts from. The builds run with a read-only token; only the publish
+# job, which runs no shirudo code, can write the release.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - bin/**
+      - image.digest
+  schedule:
+    - cron: '17 */2 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: seed
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.job }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [asan, msan, fuzz, gcc, clang]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ci
+          persist-credentials: false
+
+      - name: Check out spinbox
+        run: |
+          sha=$(git ls-remote https://github.com/spin-stack/shirudo.git refs/heads/spinbox | cut -f1)
+          sh ci/bin/stack.sh src spinbox "$sha"
+
+      - name: Build
+        env:
+          SEED: 1
+        run: sh ci/bin/run.sh src ccache '${{ matrix.job }}'
+
+      - name: Pack the compiler cache
+        run: sudo tar -C ccache -c . | zstd -q -T0 -3 -o '${{ matrix.job }}.tar.zst'
+
+      - name: Upload the compiler cache
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ccache-${{ matrix.job }}
+          path: ${{ matrix.job }}.tar.zst
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the compiler caches
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ccache-*
+          merge-multiple: true
+
+      - name: Publish them to the ccache release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view ccache -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create ccache -R "$GITHUB_REPOSITORY" --prerelease \
+              --title ccache --notes 'Compiler caches the checks start from; the seed workflow replaces them.'
+          gh release upload ccache -R "$GITHUB_REPOSITORY" --clobber ./*.tar.zst

@@ -12,7 +12,8 @@
 #                   the targets the pull request reaches fuzzed
 #   gcc | clang     the release build, its helpers and the unit tests
 #   spdx | unused | shellcheck | coccinelle | sparse
-#                   the lint checks of upstream's lint.yml
+#                   the lint checks of upstream's lint.yml; COCCI_SHARD
+#                   names one slow Coccinelle rule, or rest
 #   checkpatch      checkpatch over the pull request's commits
 #   btf             the image's kernel BTF has what the BPF programs need
 #   scan-build      clang's static analyzer over the build
@@ -133,7 +134,22 @@ shellcheck)
 	done | xargs shellcheck --severity=error
 	;;
 coccinelle)
-	sh .github/scripts/check-coccinelle.sh
+	# The rules take five minutes on four CPUs, a minute and a half of
+	# it in each slow one, so a check runs one shard: a slow rule alone,
+	# or the rest.
+	slow='break_error dead_store'
+	case ${COCCI_SHARD:-all} in
+	all) set -- ;;
+	rest)
+		set --
+		for r in testing/coccinelle/*.cocci; do
+			r=$(basename "$r" .cocci)
+			case " $slow " in *" $r "*) ;; *) set -- "$@" "$r" ;; esac
+		done
+		;;
+	*) set -- "$COCCI_SHARD" ;;
+	esac
+	sh .github/scripts/check-coccinelle.sh "$@"
 	;;
 sparse)
 	use_openssl

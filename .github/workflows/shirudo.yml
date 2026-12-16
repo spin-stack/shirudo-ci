@@ -1,0 +1,123 @@
+name: shirudo-ci
+
+# The required checks of spin-stack/shirudo, which an organization
+# ruleset runs on every pull request into patch/* and spinbox. Each check
+# rebuilds the stack with the pull request in place of its base
+# (bin/stack.sh) and runs one job of bin/job.sh in the image image.digest
+# names. Its steps are this file's; the token reads, and no secret is
+# passed. A run here, in shirudo-ci itself, skips. The checks keep the
+# names of the upstream jobs they replace, which the fork's repository
+# ruleset requires.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shirudo-ci-${{ github.repository }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    if: github.repository == 'spin-stack/shirudo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {job: asan, name: ASan+UBSan (gcc)}
+          - {job: msan, name: MSan}
+          - {job: fuzz, name: libFuzzer}
+          - {job: gcc, name: gcc}
+          - {job: clang, name: clang}
+          - {job: scan-build, name: scan-build}
+          - {job: btf, name: bpf-next BTF}
+          - {job: commits, name: Build each commit on its own}
+          - {job: checkpatch, name: Checkpatch}
+          - {job: shellcheck, name: ShellCheck}
+          - {job: spdx, name: SPDX}
+          - {job: unused, name: Unused functions}
+          - {job: sparse, name: Sparse}
+    steps: &steps
+      - name: Check out shirudo-ci
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: spin-stack/shirudo-ci
+          ref: ${{ github.workflow_sha }}
+          path: ci
+          persist-credentials: false
+
+      - name: Stack the pull request
+        env:
+          BASE: ${{ github.base_ref }}
+          SHA: ${{ github.base_ref == 'spinbox' && github.event.pull_request.head.sha || github.sha }}
+        run: sh ci/bin/stack.sh src "$BASE" "$SHA"
+
+      - name: Run ${{ matrix.name }}
+        env:
+          COCCI_SHARD: ${{ matrix.shard }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: sh ci/bin/run.sh src ccache '${{ matrix.job }}'
+
+      - name: Upload the crash inputs
+        if: failure() && (matrix.job == 'fuzz' || matrix.job == 'msan')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crashes-${{ matrix.job }}
+          path: src/testing/fuzz/crash-*
+          if-no-files-found: ignore
+
+  # Coccinelle takes five minutes on four CPUs, so it runs in shards.
+  coccinelle-shard:
+    name: ${{ matrix.name }}
+    if: github.repository == 'spin-stack/shirudo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {job: coccinelle, shard: break_error, name: Coccinelle (break_error)}
+          - {job: coccinelle, shard: dead_store, name: Coccinelle (dead_store)}
+          - {job: coccinelle, shard: rest, name: Coccinelle (rest)}
+    steps: *steps
+
+  # The one Coccinelle context the fork's repository ruleset requires.
+  coccinelle:
+    name: Coccinelle
+    needs: coccinelle-shard
+    if: always() && github.repository == 'spin-stack/shirudo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every Coccinelle shard to pass
+        env:
+          RESULT: ${{ needs.coccinelle-shard.result }}
+        run: test "$RESULT" = success
+
+  arm64:
+    name: arm64
+    if: github.repository == 'spin-stack/shirudo'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - name: Check out shirudo-ci
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: spin-stack/shirudo-ci
+          ref: ${{ github.workflow_sha }}
+          path: ci
+          persist-credentials: false
+
+      - name: Stack the pull request
+        env:
+          BASE: ${{ github.base_ref }}
+          SHA: ${{ github.base_ref == 'spinbox' && github.event.pull_request.head.sha || github.sha }}
+        run: sh ci/bin/stack.sh src "$BASE" "$SHA"
+
+      - name: Build and run the unit tests on Debian testing
+        run: sh ci/bin/arm64.sh src
