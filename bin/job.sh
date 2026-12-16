@@ -54,6 +54,21 @@ changed_fuzzers() {
 	[ "${SEED:-0}" = 1 ] || sh /ci/bin/fuzz-changed.sh .git/ci-changed
 }
 
+# What msan-tests.sh builds and runs with: the libraries the image built
+# under MSan, found by the binaries' run path.
+msan_env() {
+	export CC=clang-23 PATH="$opt/msan/bin:$PATH"
+	export PKG_CONFIG_PATH="$opt/msan/lib/pkgconfig"
+	export LDFLAGS="-Wl,-rpath,$opt/msan/lib"
+}
+
+# Build every fuzz target and run none, for a seed.
+build_fuzzers() {
+	make -C testing kernel-btf
+	make -C . config
+	make -j"$jobs" -f Makefile.shirudo fuzz-targets "$@"
+}
+
 seed_done() {
 	ccache -s
 	[ "${SEED:-0}" = 1 ] || return 0
@@ -75,24 +90,30 @@ asan)
 	make tests VM=0 BACKEND=0 SANITIZE=address,undefined
 	;;
 msan)
+	if [ "${SEED:-0}" = 1 ]; then
+		msan_env
+		make -j"$jobs" -C testing SANITIZE=memory build-unit
+		build_fuzzers SANITIZE=memory FUZZ_CC=clang-23
+		seed_done
+	fi
 	MSAN_PREFIX="$opt/msan" sh .github/scripts/msan-tests.sh 0
-	seed_done
 	# The fuzz targets' builds above wrote the lists changed_fuzzers
 	# reads. LuaJIT's decoder target stays out, as msan-tests.sh says.
 	fuzzers=$(changed_fuzzers | grep -vx decoder || :)
 	if [ -n "$fuzzers" ]; then
-		CC=clang-23 PATH="$opt/msan/bin:$PATH" \
-			PKG_CONFIG_PATH="$opt/msan/lib/pkgconfig" \
-			LDFLAGS="-Wl,-rpath,$opt/msan/lib" \
-			FUZZ_JOBS=$(echo "$fuzzers" | wc -l) \
+		msan_env
+		FUZZ_JOBS=$(echo "$fuzzers" | wc -l) \
 			make -C testing fuzz SANITIZE=memory FUZZ_CC=clang-23 \
 			FUZZ_SECONDS="$seconds" FUZZERS="$(echo "$fuzzers" | xargs)"
 	fi
 	;;
 fuzz)
 	use_openssl "$opt/libtpms"
+	if [ "${SEED:-0}" = 1 ]; then
+		build_fuzzers
+		seed_done
+	fi
 	make -j"$jobs" -C testing fuzz FUZZ_SECONDS=0
-	seed_done
 	fuzzers=$(changed_fuzzers)
 	if [ -n "$fuzzers" ]; then
 		# All at once, so the job keeps to its time however many a
