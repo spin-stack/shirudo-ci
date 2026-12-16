@@ -16,7 +16,7 @@ The pull request as spinbox ships it. `bin/stack.sh` rebuilds spinbox the way th
 | Build each commit on its own | each commit of the pull request built on its own |
 | Checkpatch | checkpatch over the pull request's commits |
 | ShellCheck, SPDX, Unused functions, Sparse | upstream's lint checks of the same names |
-| Coccinelle | every rule, in three shards that run at once |
+| Coccinelle | every rule, in four shards that run at once |
 | bpf-next BTF | the image's kernel BTF has what the BPF programs need |
 
 The checks keep the names of the upstream jobs they replace, which the fork's repository ruleset requires by name.

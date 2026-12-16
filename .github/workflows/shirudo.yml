@@ -71,7 +71,7 @@ jobs:
           path: src/testing/fuzz/crash-*
           if-no-files-found: ignore
 
-  # Coccinelle takes five minutes on four CPUs, so it runs in shards.
+  # Coccinelle takes five minutes on four CPUs, so it runs in four shards.
   coccinelle-shard:
     name: ${{ matrix.name }}
     if: github.repository == 'spin-stack/shirudo'
@@ -83,7 +83,8 @@ jobs:
         include:
           - {job: coccinelle, shard: break_error, name: Coccinelle (break_error)}
           - {job: coccinelle, shard: dead_store, name: Coccinelle (dead_store)}
-          - {job: coccinelle, shard: rest, name: Coccinelle (rest)}
+          - {job: coccinelle, shard: rest1, name: Coccinelle (rest1)}
+          - {job: coccinelle, shard: rest2, name: Coccinelle (rest2)}
     steps: *steps
 
   # The one Coccinelle context the fork's repository ruleset requires.

@@ -13,7 +13,7 @@
 #   gcc | clang     the release build, its helpers and the unit tests
 #   spdx | unused | shellcheck | coccinelle | sparse
 #                   the lint checks of upstream's lint.yml; COCCI_SHARD
-#                   names one slow Coccinelle rule, or rest
+#                   names one slow Coccinelle rule, or rest1 or rest2
 #   checkpatch      checkpatch over the pull request's commits
 #   btf             the image's kernel BTF has what the BPF programs need
 #   scan-build      clang's static analyzer over the build
@@ -157,15 +157,20 @@ shellcheck)
 coccinelle)
 	# The rules take five minutes on four CPUs, a minute and a half of
 	# it in each slow one, so a check runs one shard: a slow rule alone,
-	# or the rest.
+	# or every other one of the rest, rest1 from the first and rest2
+	# from the second.
 	slow='break_error dead_store'
 	case ${COCCI_SHARD:-all} in
 	all) set -- ;;
-	rest)
+	rest1 | rest2)
 		set --
+		i=0
+		[ "$COCCI_SHARD" = rest1 ] || i=1
 		for r in testing/coccinelle/*.cocci; do
 			r=$(basename "$r" .cocci)
-			case " $slow " in *" $r "*) ;; *) set -- "$@" "$r" ;; esac
+			case " $slow " in *" $r "*) continue ;; esac
+			[ $((i % 2)) -eq 1 ] || set -- "$@" "$r"
+			i=$((i + 1))
 		done
 		;;
 	*) set -- "$COCCI_SHARD" ;;
