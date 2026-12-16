@@ -1,0 +1,24 @@
+name: probe
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Push a tiny image under several names
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          mkdir ctx && echo probe > ctx/probe
+          printf 'FROM scratch\nLABEL org.opencontainers.image.source=https://github.com/spin-stack/shirudo-ci\nCOPY probe /probe\n' > ctx/Containerfile
+          for n in shirudo-ci-image shirudo-ci/probe shirudo-ci; do
+            docker build -q -f ctx/Containerfile -t "ghcr.io/spin-stack/$n:probe" ctx >/dev/null
+            if docker push -q "ghcr.io/spin-stack/$n:probe" >/dev/null 2>err; then echo "$n: pushed"; else echo "$n: $(cat err)"; fi
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -s -H "Authorization: Bearer $TOKEN" https://api.github.com/orgs/spin-stack/packages/container/shirudo-ci | head -c 600; echo
+          curl -s -H "Authorization: Bearer $TOKEN" https://api.github.com/orgs/spin-stack/packages/container/shirudo-ci-image | head -c 600
