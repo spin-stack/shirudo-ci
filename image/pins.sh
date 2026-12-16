@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: BSD-2-Clause
 #
-# image/pins.sh -- what the image is built from, read by build.sh, and
-# the test kernel and Debian testing image the arm64 check takes.
+# image/pins.sh -- what the image is built from, read by build.sh.
 # shellcheck shell=sh disable=SC2034
 
 SNAPSHOT=20261119T120000Z
@@ -13,5 +12,3 @@ LIBTPMS_SHA256=b5b4917ab5f9360377a93f74b406fbc2e5ee0a1a0b6d18018762793d03f48741
 # The test kernel of testing/vm/kernel-artifact.sh, for its BTF alone.
 KERNEL_RUN_ID=45212180772
 KERNEL_SHA256=f3e660ce7b1e0cea8d3d1c19d8f3a75097c8aa9cf1dbc10b7ad81abfa2134a9b
-# The arm64 check's container, as upstream's build.yml pins it.
-DEBIAN_TESTING=mirror.gcr.io/library/debian:testing@sha256:c240b815979ec685c62bcab142767b8b4fef7599f333e648b5373aebff20e781

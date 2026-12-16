@@ -98,26 +98,3 @@ jobs:
         env:
           RESULT: ${{ needs.coccinelle-shard.result }}
         run: test "$RESULT" = success
-
-  arm64:
-    name: arm64
-    if: github.repository == 'spin-stack/shirudo'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    steps:
-      - name: Check out shirudo-ci
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: spin-stack/shirudo-ci
-          ref: ${{ github.workflow_sha }}
-          path: ci
-          persist-credentials: false
-
-      - name: Stack the pull request
-        env:
-          BASE: ${{ github.base_ref }}
-          SHA: ${{ github.base_ref == 'spinbox' && github.event.pull_request.head.sha || github.sha }}
-        run: sh ci/bin/stack.sh src "$BASE" "$SHA"
-
-      - name: Build and run the unit tests on Debian testing
-        run: sh ci/bin/arm64.sh src

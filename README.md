@@ -12,7 +12,6 @@ The pull request as spinbox ships it. `bin/stack.sh` rebuilds spinbox the way th
 | MSan | unit tests under MSan, every fuzz target on its corpus, the targets the pull request reaches fuzzed |
 | libFuzzer | every fuzz target on its corpus, the targets the pull request reaches fuzzed for 60 s |
 | gcc, clang | release build, helpers, unit tests, operator linkage, static target |
-| arm64 | the same on an arm64 runner, in upstream's Debian testing container |
 | scan-build | clang's static analyzer over the build |
 | Build each commit on its own | each commit of the pull request built on its own |
 | Checkpatch | checkpatch over the pull request's commits |
