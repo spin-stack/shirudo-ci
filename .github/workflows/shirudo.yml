@@ -54,7 +54,11 @@ jobs:
         env:
           BASE: ${{ github.base_ref }}
           SHA: ${{ github.base_ref == 'spinbox' && github.event.pull_request.head.sha || github.sha }}
-        run: sh ci/bin/stack.sh src "$BASE" "$SHA"
+          # The pull request's resolution, resolve/<head branch>, is read
+          # from spin-stack/shirudo, and only when the head is a branch
+          # there, never a fork's.
+          HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
+        run: sh ci/bin/stack.sh src "$BASE" "$SHA" "$HEAD_REF"
 
       - name: Run ${{ matrix.name }}
         env:

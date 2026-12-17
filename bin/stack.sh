@@ -13,20 +13,26 @@
 # The patch branches and their order come from stack.sh on patch/fork, or
 # on <sha> for a pull request into patch/fork. A merge that conflicts
 # takes the resolution spinbox recorded for it: every merge on spinbox is
-# replayed first, so rerere knows them. A conflict spinbox has no
-# resolution for fails the stack; the base without the pull request is
-# then tried, to say whose conflict it is.
+# replayed first, so rerere knows them. The merge of the pull request
+# itself then takes the files still in conflict from resolve/<head
+# branch>, when that branch's tip merges exactly the trees this merge
+# does: the stack below it and <sha>. Nothing else of it is used, and the
+# checks build and test the result, so a wrong resolution fails them.
+# A conflict neither resolves fails the stack and is left in <dir>, to
+# resolve by hand; the base without the pull request is tried first, to
+# say whose conflict it is.
 #
 # Writes the files the pull request changes, one per line, to
 # <dir>/.git/ci-changed.
 #
-#   bin/stack.sh <dir> <base branch> <sha>
+#   bin/stack.sh <dir> <base branch> <sha> [<head branch>]
 
 set -eu
 
 dir=${1:?usage: stack.sh <dir> <base branch> <sha>}
 base=${2:?usage: stack.sh <dir> <base branch> <sha>}
 sha=${3:?usage: stack.sh <dir> <base branch> <sha>}
+head=${4:-}
 repo=${SHIRUDO_REPO:-https://github.com/spin-stack/shirudo.git}
 
 die() {
@@ -46,6 +52,9 @@ git fetch -q --no-tags "$repo" \
 	'+refs/heads/patch/*:refs/remotes/origin/patch/*' \
 	+refs/heads/spinbox:refs/remotes/origin/spinbox \
 	"$sha"
+[ -z "$head" ] ||
+	git fetch -q --no-tags "$repo" "+refs/heads/resolve/$head:refs/ci/resolve" \
+		2>/dev/null || true
 
 if [ "$base" = spinbox ]; then
 	git checkout -q "$sha"
@@ -81,10 +90,28 @@ for m in $(git rev-list --merges --first-parent origin/main..origin/spinbox); do
 	git reset -q --hard
 done
 
+# resolve <ref> <files>: in the merge of <ref> under way, take <files>
+# from resolve/<head branch>, if its tip merges the same two trees.
+resolve() {
+	r=refs/ci/resolve
+	git rev-parse -q --verify "$r^2" >/dev/null || return 1
+	if [ "$(git rev-parse "$r^1^{tree}")" != "$(git rev-parse "HEAD^{tree}")" ]; then
+		echo "::error::resolve/$head is not built on the stack below patch/$area as it stands; build it again (shirudo-ci's README)" >&2
+		return 1
+	fi
+	if [ "$(git rev-parse "$r^2^{tree}")" != "$(git rev-parse "$1^{tree}")" ]; then
+		echo "::error::resolve/$head does not merge this pull request as it stands on $base; build it again (shirudo-ci's README)" >&2
+		return 1
+	fi
+	echo "$2" | git --literal-pathspecs checkout -q "$r" --pathspec-from-file=- &&
+		git commit -q --no-edit >&2
+}
+
 # stack <ref of the area under test>: build the stack in the work tree;
-# fails naming the branch and the files of the first conflict rerere does
-# not resolve.
+# fails naming the branch and the files of the first conflict nothing
+# resolves, and leaves that merge in the work tree.
 stack() {
+	git reset -q --hard
 	git checkout -q --detach origin/main
 	for p in $patches; do
 		ref=origin/patch/$p
@@ -99,15 +126,19 @@ stack() {
 			echo "stack: patch/$p merged with spinbox's resolution" >&2
 			continue
 		fi
+		if [ "$ref" = "$sha" ] && resolve "$ref" "$unresolved"; then
+			echo "stack: patch/$p merged with resolve/$head for $(echo "$unresolved" | xargs)" >&2
+			continue
+		fi
 		echo "patch/$p: $(echo "$unresolved" | xargs)"
-		git merge --abort 2>/dev/null || git reset -q --hard
 		return 1
 	done
 }
 
 if ! conflict=$(stack "$sha"); then
-	if stack "origin/$base" >/dev/null; then
-		die "this pull request does not stack: merging $conflict conflicts, and spinbox records no resolution for it. Rebase onto the branch it conflicts with, or rebuild spinbox with the resolution."
+	if stack "origin/$base" >/dev/null 2>&1; then
+		stack "$sha" >/dev/null 2>&1 || true
+		die "this pull request does not stack: merging $conflict conflicts, and neither spinbox nor resolve/${head:-<head branch>} resolves it. Rebase onto the branch it conflicts with, or push a resolution (shirudo-ci's README)."
 	fi
 	die "the stack does not build even without this pull request: merging $conflict conflicts, and spinbox records no resolution for it. Rebuild spinbox with .github/spin/stack.sh to record one, then rerun this check."
 fi
