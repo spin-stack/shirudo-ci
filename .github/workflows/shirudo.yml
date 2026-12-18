@@ -1,10 +1,9 @@
 name: shirudo-ci
 
 # The required checks of spin-stack/shirudo, which an organization
-# ruleset runs on every pull request into patch/* and spinbox. Each check
-# rebuilds the stack with the pull request in place of its base
-# (bin/stack.sh) and runs one job of bin/job.sh in the image image.digest
-# names. Its steps are this file's; the token reads, and no secret is
+# ruleset runs on every pull request into spinbox. Each check takes the
+# pull request merged into it (bin/checkout.sh) and runs one job of bin/job.sh
+# in the image image.digest names. Its steps are this file's; the token reads, and no secret is
 # passed. A run here, in shirudo-ci itself, skips. The checks keep the
 # names of the upstream jobs they replace, which the fork's repository
 # ruleset requires.
@@ -50,15 +49,10 @@ jobs:
           path: ci
           persist-credentials: false
 
-      - name: Stack the pull request
+      - name: Check out the pull request
         env:
           BASE: ${{ github.base_ref }}
-          SHA: ${{ github.base_ref == 'spinbox' && github.event.pull_request.head.sha || github.sha }}
-          # The pull request's resolution, resolve/<head branch>, is read
-          # from spin-stack/shirudo, and only when the head is a branch
-          # there, never a fork's.
-          HEAD_REF: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
-        run: sh ci/bin/stack.sh src "$BASE" "$SHA" "$HEAD_REF"
+        run: sh ci/bin/checkout.sh src "$BASE" "$GITHUB_SHA"
 
       - name: Run ${{ matrix.name }}
         env:
