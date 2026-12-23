@@ -8,7 +8,10 @@
 # <sha> is the pull request's merge commit, so the branch it stands for is
 # the base as it will be once the pull request lands.
 #
-# A pull request into spinbox tests its own head: <sha> is that head.
+# spinbox is generated and takes no pull request, so one fails here. The
+# base spinbox is for seed.yml, which builds the published spinbox itself.
+# Whatever the base, a spinbox that holds a commit no patch branch has fails:
+# the next rebuild would lose it.
 #
 # The patch branches and their order come from stack.sh on patch/fork, or
 # on <sha> for a pull request into patch/fork. A merge that conflicts
@@ -56,9 +59,17 @@ git fetch -q --no-tags "$repo" \
 	git fetch -q --no-tags "$repo" "+refs/heads/resolve/$head:refs/ci/resolve" \
 		2>/dev/null || true
 
+rule="spinbox is generated from main and the patch/* branches and holds no commit of its own: open a pull request against the change's patch/<area> branch, then run .github/spin/sync.sh regenerate (shirudo's AGENTS.md)"
+if [ "$base" = spinbox ] && [ "$(git rev-parse "$sha")" != "$(git rev-parse origin/spinbox)" ]; then
+	die "spinbox takes no pull requests. $rule"
+fi
+stray=$(git log --no-merges --format='%h %s' origin/main..origin/spinbox \
+	--not --remotes='origin/patch/*')
+[ -z "$stray" ] || die "the published spinbox holds commits that no patch/* branch has: $(echo "$stray" | paste -sd';'). $rule"
+
 if [ "$base" = spinbox ]; then
 	git checkout -q "$sha"
-	git diff --name-only origin/spinbox..."$sha" >.git/ci-changed
+	: >.git/ci-changed
 	exit 0
 fi
 
