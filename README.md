@@ -1,10 +1,34 @@
 # shirudo-ci
 
-The required checks of [spin-stack/shirudo](https://github.com/spin-stack/shirudo), the fork. They live here so that no branch of the fork, and nothing upstream changes, decides what they run. An organization ruleset requires `.github/workflows/shirudo.yml` on every pull request into `spinbox`.
+The required checks of [spin-stack/shirudo](https://github.com/spin-stack/shirudo), the fork. They live here so that no branch of the fork, and nothing upstream changes, decides what they run. An organization ruleset requires `.github/workflows/shirudo.yml` on every pull request into `patch/*` and `spinbox`.
 
 ## What a check tests
 
-The pull request merged into `spinbox`, which is what `spinbox` ships once it lands. A pull request into any other branch fails: the `patch/*` branches `spinbox` was once stacked from are retired.
+The pull request as spinbox ships it. `bin/stack.sh` rebuilds spinbox the way the fork's `.github/spin/stack.sh` does: `origin/main` with each patch branch merged in the order that script names, but with the pull request's merge commit in place of its base branch. A merge that conflicts takes the resolution spinbox recorded for it, and the pull request's own merge can take one the pull request supplies (below). A pull request into `spinbox` tests its own head.
+
+## Resolving a conflict
+
+A pull request into `patch/X` whose change has to edit lines another patch branch also edits conflicts in the stack, and spinbox has no resolution for it until it is rebuilt after the merge. The pull request then supplies one: a branch `resolve/<head branch>` in spin-stack/shirudo whose tip is the stack's merge of the pull request, resolved.
+
+1. Rebase the pull request onto its base and push it.
+2. Run the stack step by hand with the head. It stops at the conflict and leaves the merge in `<dir>`:
+
+   ```sh
+   sh bin/stack.sh <dir> patch/X <head sha> <head branch>
+   ```
+
+3. In `<dir>`, resolve the files it names, `git commit`, and push the commit: `git push https://github.com/spin-stack/shirudo.git HEAD:refs/heads/resolve/<head branch>`.
+4. Rerun the pull request's failed checks.
+
+The check takes from that branch only the files still in conflict after spinbox's resolutions, and only when its tip's first parent has the tree of the stack below `patch/X` and its second parent the tree of the pull request's merge. Otherwise it fails and says which input moved: build the resolution again after every push to the pull request or move of a branch below it. The resolved stack is built and tested like any other, so a wrong resolution fails the checks rather than passing unseen. The branch is read only for a pull request whose head is a branch of spin-stack/shirudo.
+
+Once the pull request merges, rebuild spinbox with the resolution, so that rerere records it and the checks of later pull requests take it from spinbox:
+
+```sh
+git show origin/patch/fork:.github/spin/stack.sh | sh -s origin/main origin/resolve/<head branch>
+```
+
+Then delete `resolve/<head branch>`.
 
 | Check | What it runs |
 |---|---|
