@@ -42,7 +42,7 @@ jobs:
       - name: Check out spinbox
         run: |
           sha=$(git ls-remote https://github.com/spin-stack/shirudo.git refs/heads/spinbox | cut -f1)
-          sh ci/bin/checkout.sh src spinbox "$sha"
+          sh ci/bin/stack.sh src spinbox "$sha"
 
       - name: Build
         env:
